@@ -290,9 +290,9 @@
         .then(function (data) {
           var active = data && data.id ? String(data.id) : "";
           if (!active) return;
-          if (current !== active || params.get("v") !== "22") {
+          if (current !== active || params.get("v") !== "23") {
             location.replace(
-              location.pathname + "?r=" + encodeURIComponent(active) + "&v=22"
+              location.pathname + "?r=" + encodeURIComponent(active) + "&v=23"
             );
           }
         })
@@ -327,8 +327,9 @@
         <p class="hint-show">Nur deine Bestellungen – mit dem Namen oben.</p>
         <div class="mine-tabs">
           <button type="button" class="mine-tab active" data-scope="week">Diese Woche</button>
-          <button type="button" class="mine-tab" data-scope="last">Letzte Runde</button>
+          <button type="button" class="mine-tab" data-scope="history">Frühere Wochen</button>
         </div>
+        <div class="menu-cats" id="historyWeeks" hidden></div>
         <div class="mine-list" id="mineList"></div>
       </div>
 
@@ -365,7 +366,7 @@
 
   <script type="module">
     import { euro, money, setStatus, orderSubtotal } from "./js/shared.v15.js";
-    import { getRound, addOrder, getActiveRoundId, getLatestClosedRound } from "./js/store.v15.js";
+    import { getRound, addOrder, getActiveRoundId, getClosedRounds } from "./js/store.v15.js";
     import { mountHudBackground } from "./js/hud-bg.v15.js";
 
     mountHudBackground();
@@ -379,18 +380,20 @@
     const toastAdd = document.getElementById("toastAdd");
     const mineBox = document.getElementById("mineBox");
     const mineList = document.getElementById("mineList");
+    const historyWeeks = document.getElementById("historyWeeks");
     const sloganInput = document.getElementById("slogan");
     let id = "";
     let menuData = null;
     let activeCat = "all";
     let mineScope = "week";
-    let closedRound = null;
+    let closedRounds = null;
+    let historyWeekId = "all";
 
     async function resolveRoundId() {
       const active = await getActiveRoundId();
       if (!active) throw new Error("Keine offene Bestellrunde");
       id = active;
-      const next = `${location.pathname}?r=${encodeURIComponent(id)}&v=22`;
+      const next = `${location.pathname}?r=${encodeURIComponent(id)}&v=23`;
       if (location.pathname + location.search !== next) {
         history.replaceState(null, "", next);
       }
@@ -525,15 +528,45 @@
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     }
 
+    function renderHistoryWeekChips() {
+      historyWeeks.innerHTML = "";
+      if (mineScope !== "history") {
+        historyWeeks.hidden = true;
+        return;
+      }
+      historyWeeks.hidden = false;
+      const chips = [
+        { id: "all", title: "Alle (bis 8 Wochen)" },
+        ...(closedRounds || []).map((round) => ({
+          id: round.id,
+          title: round.dateLabel || round.title || round.id
+        }))
+      ];
+      for (const chip of chips) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-cat" + (historyWeekId === chip.id ? " active" : "");
+        btn.textContent = chip.title;
+        btn.addEventListener("click", async () => {
+          historyWeekId = chip.id;
+          renderHistoryWeekChips();
+          await loadMine();
+        });
+        historyWeeks.appendChild(btn);
+      }
+    }
+
     async function loadMine() {
       const name = sloganInput.value.trim();
       if (!name) {
         mineList.innerHTML = `<div class="mine-empty">Bitte zuerst deinen Namen eintragen.</div>`;
+        historyWeeks.hidden = true;
         return;
       }
       mineList.innerHTML = `<div class="mine-empty">Lade…</div>`;
       try {
         if (mineScope === "week") {
+          historyWeeks.hidden = true;
           const roundId = id || await resolveRoundId();
           const round = await getRound(roundId);
           const mine = filterMine(round.orders, name);
@@ -542,17 +575,42 @@
             `Keine Bestellung von „${name}“ in dieser Woche.`
           );
           bindReorderButtons(mineList);
-        } else {
-          if (!closedRound) closedRound = await getLatestClosedRound();
-          if (!closedRound) {
-            mineList.innerHTML = `<div class="mine-empty">Noch keine letzte Runde gespeichert.</div>`;
-            return;
+          return;
+        }
+
+        if (!closedRounds) closedRounds = await getClosedRounds(8);
+        renderHistoryWeekChips();
+        if (!closedRounds.length) {
+          mineList.innerHTML = `<div class="mine-empty">Noch keine früheren Wochen gespeichert.</div>`;
+          return;
+        }
+
+        const rounds =
+          historyWeekId === "all"
+            ? closedRounds
+            : closedRounds.filter((round) => round.id === historyWeekId);
+
+        const blocks = [];
+        const flatOrders = [];
+        for (const round of rounds) {
+          const mine = filterMine(round.orders, name);
+          const label = round.dateLabel || round.title || "Frühere Woche";
+          if (!mine.length) {
+            blocks.push(`<div class="mine-empty" style="margin:8px 0 4px">${label}: keine Bestellung</div>`);
+            continue;
           }
-          const label = closedRound.dateLabel || "Letzte Runde";
-          const mine = filterMine(closedRound.orders, name);
-          mineList.innerHTML =
-            `<div class="mine-empty" style="margin-bottom:8px">${label}</div>` +
-            renderOrderCards(mine, `Keine Bestellung von „${name}“ in der letzten Runde.`);
+          blocks.push(`<div class="mine-empty" style="margin:10px 0 6px"><strong>${label}</strong></div>`);
+          const start = flatOrders.length;
+          flatOrders.push(...mine);
+          const html = renderOrderCards(mine, "", true);
+          // Indices in buttons are relative – rebind after merging
+          blocks.push(html.replace(/data-reorder="(\d+)"/g, (_, n) => `data-reorder="${start + Number(n)}"`));
+        }
+        renderedMineOrders = flatOrders;
+        if (!flatOrders.length) {
+          mineList.innerHTML = `<div class="mine-empty">Keine Bestellung von „${name}“ in den früheren Wochen.</div>`;
+        } else {
+          mineList.innerHTML = blocks.join("");
           bindReorderButtons(mineList);
         }
       } catch (error) {
@@ -839,7 +897,7 @@
 
     async function loadMenu() {
       try {
-        const res = await fetch("./js/menu-rathaus.json?v=22", { cache: "no-store" });
+        const res = await fetch("./js/menu-rathaus.json?v=23", { cache: "no-store" });
         if (!res.ok) throw new Error("Menü nicht ladbar");
         menuData = await res.json();
         document.getElementById("menuNote").textContent =

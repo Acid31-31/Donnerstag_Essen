@@ -107,20 +107,28 @@ export async function getRound(id) {
   return withTotals(round);
 }
 
-/** Neueste abgeschlossene Woche (für „Letzte Runde“ auf der Bestellseite). */
-export async function getLatestClosedRound() {
+/** Abgeschlossene Wochen, neueste zuerst (für „Frühere Wochen“ auf der Bestellseite). */
+export async function getClosedRounds(limit = 8) {
   const data = await dbFetch(`/rounds/_closed.json`);
-  if (!data || typeof data !== "object") return null;
+  if (!data || typeof data !== "object") return [];
   const list = Object.entries(data)
     .filter(([, entry]) => entry)
-    .map(([key, entry]) => ({
-      ...entry,
-      id: entry.id || key,
-      orders: asOrderList(entry.orders)
-    }));
-  if (!list.length) return null;
-  list.sort((a, b) => String(b.closedAt || b.createdAt || "").localeCompare(String(a.closedAt || a.createdAt || "")));
-  return withTotals(list[0]);
+    .map(([key, entry]) =>
+      withTotals({
+        ...entry,
+        id: entry.id || key,
+        orders: asOrderList(entry.orders)
+      })
+    );
+  list.sort((a, b) =>
+    String(b.closedAt || b.createdAt || "").localeCompare(String(a.closedAt || a.createdAt || ""))
+  );
+  return list.slice(0, Math.max(1, Number(limit) || 8));
+}
+
+export async function getLatestClosedRound() {
+  const list = await getClosedRounds(1);
+  return list[0] || null;
 }
 
 export async function saveRoundCloud(round) {
