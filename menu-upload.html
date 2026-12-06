@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>Menükarte hochladen · Rathaus Grill</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/alien-hud.css?v=v24" />
+  <link rel="stylesheet" href="css/alien-hud.css?v=v25" />
   <style>
     .hud-aurora, .hud-hex, .hud-crt, .hud-scan-h, .hud-scan-h2, .hud-scan-v, .knx-stream { display: none !important; }
     #hud-canvas { z-index: 0 !important; }
@@ -18,7 +19,7 @@
     h2 { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.08em; margin: 0 0 10px; }
     .hint { color: var(--muted); font-size: 0.88rem; line-height: 1.4; margin: 0 0 14px; }
     label { display: block; margin-bottom: 6px; color: var(--text); font-size: 0.95rem; }
-    input[type="password"], input[type="text"], textarea {
+    input[type="text"] {
       width: 100%;
       border: 1px solid var(--line);
       border-radius: 12px;
@@ -70,25 +71,13 @@
       width: calc(100% - 16px);
       margin: 0 8px 8px;
     }
-    .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <main class="shell">
-    <section class="panel" id="loginPanel">
+    <section class="panel">
       <h1>MENÜKARTE HOCHLADEN</h1>
-      <p class="hint">Für Rathaus Grill Kruft · JPEG/PNG der Speisekarte hochladen. Danach erscheint die Karte bei uns und kann in die Bestell-App übernommen werden.</p>
-      <label for="pin">Zugangscode (PIN)</label>
-      <input id="pin" type="password" inputmode="numeric" maxlength="12" placeholder="PIN" autocomplete="current-password" />
-      <div class="actions">
-        <button class="btn btn-primary" id="loginBtn" type="button">Öffnen</button>
-      </div>
-      <div class="status" id="loginStatus"></div>
-    </section>
-
-    <section class="panel hidden" id="uploadPanel">
-      <h1>NEUE FOTOS</h1>
-      <p class="hint">Einfach die Menükarte abfotografieren (auch mehrere Seiten) und hier hochladen. Am besten hell, scharf, ohne Spiegelung.</p>
+      <p class="hint">Für Rathaus Grill Kruft · JPEG/PNG der Speisekarte hochladen (auch mehrere Seiten). Am besten hell, scharf, ohne Spiegelung.</p>
 
       <div class="drop" id="dropZone">
         <strong>Fotos hier tippen / ablegen</strong>
@@ -102,12 +91,11 @@
       <div class="actions">
         <button class="btn btn-primary" id="uploadBtn" type="button">Hochladen</button>
         <button class="btn btn-ghost" id="refreshBtn" type="button">Aktualisieren</button>
-        <button class="btn btn-ghost" id="logoutBtn" type="button">Abmelden</button>
       </div>
       <div class="status" id="uploadStatus"></div>
     </section>
 
-    <section class="panel hidden" id="listPanel">
+    <section class="panel">
       <h2>HOCHGELADENE KARTEN</h2>
       <p class="hint">Neueste zuerst. Status „neu“ = noch nicht in die App-Menükarte übernommen.</p>
       <div class="grid" id="list"></div>
@@ -117,7 +105,6 @@
   <script type="module">
     import { mountHudBackground } from "./js/hud-bg.v15.js";
     import {
-      getUploadPin,
       listMenuUploads,
       saveMenuUpload,
       deleteMenuUpload,
@@ -126,26 +113,15 @@
 
     mountHudBackground();
 
-    const loginPanel = document.getElementById("loginPanel");
-    const uploadPanel = document.getElementById("uploadPanel");
-    const listPanel = document.getElementById("listPanel");
-    const loginStatus = document.getElementById("loginStatus");
     const uploadStatus = document.getElementById("uploadStatus");
     const fileInput = document.getElementById("fileInput");
     const dropZone = document.getElementById("dropZone");
     const list = document.getElementById("list");
     let selectedFiles = [];
-    let unlocked = sessionStorage.getItem("menu_upload_ok") === "1";
 
-    function setStatus(el, text, isError = false) {
-      el.textContent = text || "";
-      el.classList.toggle("error", !!isError);
-    }
-
-    function showApp(show) {
-      loginPanel.classList.toggle("hidden", show);
-      uploadPanel.classList.toggle("hidden", !show);
-      listPanel.classList.toggle("hidden", !show);
+    function setStatus(text, isError = false) {
+      uploadStatus.textContent = text || "";
+      uploadStatus.classList.toggle("error", !!isError);
     }
 
     function formatWhen(iso) {
@@ -197,7 +173,7 @@
               await deleteMenuUpload(btn.dataset.del);
               await refreshList();
             } catch (error) {
-              setStatus(uploadStatus, error.message || "Löschen fehlgeschlagen", true);
+              setStatus(error.message || "Löschen fehlgeschlagen", true);
             }
           });
         });
@@ -205,29 +181,6 @@
         list.innerHTML = `<div class="hint">${error.message || "Laden fehlgeschlagen"}</div>`;
       }
     }
-
-    document.getElementById("loginBtn").addEventListener("click", async () => {
-      try {
-        setStatus(loginStatus, "Prüfe…");
-        const expected = await getUploadPin();
-        const given = document.getElementById("pin").value.trim();
-        if (given !== expected) throw new Error("Falscher PIN");
-        sessionStorage.setItem("menu_upload_ok", "1");
-        unlocked = true;
-        showApp(true);
-        setStatus(loginStatus, "");
-        await refreshList();
-      } catch (error) {
-        setStatus(loginStatus, error.message || "Login fehlgeschlagen", true);
-      }
-    });
-
-    document.getElementById("logoutBtn").addEventListener("click", () => {
-      sessionStorage.removeItem("menu_upload_ok");
-      unlocked = false;
-      selectedFiles = [];
-      showApp(false);
-    });
 
     document.getElementById("refreshBtn").addEventListener("click", () => refreshList());
 
@@ -253,39 +206,32 @@
     });
 
     document.getElementById("uploadBtn").addEventListener("click", async () => {
-      if (!unlocked) return;
       if (!selectedFiles.length) {
-        setStatus(uploadStatus, "Bitte zuerst Fotos wählen", true);
+        setStatus("Bitte zuerst Fotos wählen", true);
         return;
       }
       const note = document.getElementById("note").value.trim();
-      setStatus(uploadStatus, "Komprimiere und lade hoch…");
+      setStatus("Komprimiere und lade hoch…");
       try {
         let ok = 0;
         for (const file of selectedFiles) {
           const compressed = await compressImageFile(file);
           await saveMenuUpload({ ...compressed, note, status: "neu" });
           ok += 1;
-          setStatus(uploadStatus, `${ok}/${selectedFiles.length} hochgeladen…`);
+          setStatus(`${ok}/${selectedFiles.length} hochgeladen…`);
         }
         selectedFiles = [];
         fileInput.value = "";
         dropZone.querySelector("strong").textContent = "Fotos hier tippen / ablegen";
         document.getElementById("note").value = "";
-        setStatus(uploadStatus, `${ok} Foto(s) gespeichert. Danke!`);
+        setStatus(`${ok} Foto(s) gespeichert. Danke!`);
         await refreshList();
       } catch (error) {
-        setStatus(uploadStatus, error.message || "Upload fehlgeschlagen", true);
+        setStatus(error.message || "Upload fehlgeschlagen", true);
       }
     });
 
-    // Default-PIN einmalig setzen, falls leer
-    getUploadPin().catch(() => {});
-
-    if (unlocked) {
-      showApp(true);
-      refreshList();
-    }
+    refreshList();
   </script>
 </body>
 </html>
