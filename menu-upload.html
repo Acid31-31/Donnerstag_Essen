@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>Menükarte hochladen · Rathaus Grill</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/alien-hud.css?v=v24" />
+  <style>
+    .hud-aurora, .hud-hex, .hud-crt, .hud-scan-h, .hud-scan-h2, .hud-scan-v, .knx-stream { display: none !important; }
+    #hud-canvas { z-index: 0 !important; }
+    .shell { z-index: 2; position: relative; max-width: 640px; margin: 0 auto; padding: 16px; }
+    .panel { padding: 16px; margin-bottom: 14px; }
+    h1 { font-family: var(--font-display); font-size: 0.95rem; letter-spacing: 0.1em; margin: 0 0 8px; color: var(--accent); }
+    h2 { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.08em; margin: 0 0 10px; }
+    .hint { color: var(--muted); font-size: 0.88rem; line-height: 1.4; margin: 0 0 14px; }
+    label { display: block; margin-bottom: 6px; color: var(--text); font-size: 0.95rem; }
+    input[type="password"], input[type="text"], textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(0,0,0,0.28);
+      color: var(--text);
+      padding: 12px 14px;
+      font: inherit;
+      box-sizing: border-box;
+    }
+    .drop {
+      border: 1px dashed var(--line-strong);
+      border-radius: 14px;
+      padding: 22px 14px;
+      text-align: center;
+      background: rgba(57, 215, 232, 0.06);
+      cursor: pointer;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .drop strong { color: var(--accent); display: block; margin-bottom: 6px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .status { margin-top: 10px; font-size: 0.88rem; color: var(--ok); }
+    .status.error { color: var(--danger); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+    }
+    .card {
+      border: 1px solid rgba(57,215,232,0.18);
+      border-radius: 12px;
+      overflow: hidden;
+      background: rgba(0,0,0,0.25);
+    }
+    .card img {
+      display: block;
+      width: 100%;
+      height: 140px;
+      object-fit: cover;
+      background: #000;
+    }
+    .card .meta {
+      padding: 8px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .card button {
+      width: calc(100% - 16px);
+      margin: 0 8px 8px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="panel" id="loginPanel">
+      <h1>MENÜKARTE HOCHLADEN</h1>
+      <p class="hint">Für Rathaus Grill Kruft · JPEG/PNG der Speisekarte hochladen. Danach erscheint die Karte bei uns und kann in die Bestell-App übernommen werden.</p>
+      <label for="pin">Zugangscode (PIN)</label>
+      <input id="pin" type="password" inputmode="numeric" maxlength="12" placeholder="PIN" autocomplete="current-password" />
+      <div class="actions">
+        <button class="btn btn-primary" id="loginBtn" type="button">Öffnen</button>
+      </div>
+      <div class="status" id="loginStatus"></div>
+    </section>
+
+    <section class="panel hidden" id="uploadPanel">
+      <h1>NEUE FOTOS</h1>
+      <p class="hint">Einfach die Menükarte abfotografieren (auch mehrere Seiten) und hier hochladen. Am besten hell, scharf, ohne Spiegelung.</p>
+
+      <div class="drop" id="dropZone">
+        <strong>Fotos hier tippen / ablegen</strong>
+        JPEG oder PNG · mehrere Dateien möglich
+      </div>
+      <input id="fileInput" type="file" accept="image/jpeg,image/png,image/jpg,image/webp" multiple hidden />
+
+      <label for="note">Notiz (optional)</label>
+      <input id="note" type="text" maxlength="200" placeholder="z. B. neue Preise ab Montag" />
+
+      <div class="actions">
+        <button class="btn btn-primary" id="uploadBtn" type="button">Hochladen</button>
+        <button class="btn btn-ghost" id="refreshBtn" type="button">Aktualisieren</button>
+        <button class="btn btn-ghost" id="logoutBtn" type="button">Abmelden</button>
+      </div>
+      <div class="status" id="uploadStatus"></div>
+    </section>
+
+    <section class="panel hidden" id="listPanel">
+      <h2>HOCHGELADENE KARTEN</h2>
+      <p class="hint">Neueste zuerst. Status „neu“ = noch nicht in die App-Menükarte übernommen.</p>
+      <div class="grid" id="list"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { mountHudBackground } from "./js/hud-bg.v15.js";
+    import {
+      getUploadPin,
+      listMenuUploads,
+      saveMenuUpload,
+      deleteMenuUpload,
+      compressImageFile
+    } from "./js/menu-upload-store.js";
+
+    mountHudBackground();
+
+    const loginPanel = document.getElementById("loginPanel");
+    const uploadPanel = document.getElementById("uploadPanel");
+    const listPanel = document.getElementById("listPanel");
+    const loginStatus = document.getElementById("loginStatus");
+    const uploadStatus = document.getElementById("uploadStatus");
+    const fileInput = document.getElementById("fileInput");
+    const dropZone = document.getElementById("dropZone");
+    const list = document.getElementById("list");
+    let selectedFiles = [];
+    let unlocked = sessionStorage.getItem("menu_upload_ok") === "1";
+
+    function setStatus(el, text, isError = false) {
+      el.textContent = text || "";
+      el.classList.toggle("error", !!isError);
+    }
+
+    function showApp(show) {
+      loginPanel.classList.toggle("hidden", show);
+      uploadPanel.classList.toggle("hidden", !show);
+      listPanel.classList.toggle("hidden", !show);
+    }
+
+    function formatWhen(iso) {
+      if (!iso) return "";
+      try {
+        return new Intl.DateTimeFormat("de-DE", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Europe/Berlin"
+        }).format(new Date(iso));
+      } catch {
+        return "";
+      }
+    }
+
+    async function refreshList() {
+      list.innerHTML = `<div class="hint">Lade…</div>`;
+      try {
+        const items = await listMenuUploads();
+        if (!items.length) {
+          list.innerHTML = `<div class="hint">Noch keine Fotos hochgeladen.</div>`;
+          return;
+        }
+        list.innerHTML = "";
+        for (const item of items) {
+          const card = document.createElement("div");
+          card.className = "card";
+          const src = item.data
+            ? `data:${item.mime || "image/jpeg"};base64,${item.data}`
+            : "";
+          card.innerHTML = `
+            ${src ? `<img alt="Menüfoto" src="${src}" />` : ""}
+            <div class="meta">
+              ${formatWhen(item.at)}<br />
+              ${item.fileName || "foto.jpg"} · ${item.status || "neu"}
+              ${item.note ? `<br />${item.note}` : ""}
+            </div>
+            <button class="btn btn-ghost btn-small" type="button" data-del="${item.id}">Löschen</button>
+          `;
+          list.appendChild(card);
+        }
+        list.querySelectorAll("[data-del]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("Dieses Foto löschen?")) return;
+            try {
+              await deleteMenuUpload(btn.dataset.del);
+              await refreshList();
+            } catch (error) {
+              setStatus(uploadStatus, error.message || "Löschen fehlgeschlagen", true);
+            }
+          });
+        });
+      } catch (error) {
+        list.innerHTML = `<div class="hint">${error.message || "Laden fehlgeschlagen"}</div>`;
+      }
+    }
+
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      try {
+        setStatus(loginStatus, "Prüfe…");
+        const expected = await getUploadPin();
+        const given = document.getElementById("pin").value.trim();
+        if (given !== expected) throw new Error("Falscher PIN");
+        sessionStorage.setItem("menu_upload_ok", "1");
+        unlocked = true;
+        showApp(true);
+        setStatus(loginStatus, "");
+        await refreshList();
+      } catch (error) {
+        setStatus(loginStatus, error.message || "Login fehlgeschlagen", true);
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("menu_upload_ok");
+      unlocked = false;
+      selectedFiles = [];
+      showApp(false);
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => refreshList());
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.style.borderColor = "var(--accent)";
+    });
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.style.borderColor = "";
+    });
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.style.borderColor = "";
+      selectedFiles = [...(e.dataTransfer?.files || [])];
+      dropZone.querySelector("strong").textContent =
+        selectedFiles.length ? `${selectedFiles.length} Datei(en) gewählt` : "Fotos hier tippen / ablegen";
+    });
+    fileInput.addEventListener("change", () => {
+      selectedFiles = [...(fileInput.files || [])];
+      dropZone.querySelector("strong").textContent =
+        selectedFiles.length ? `${selectedFiles.length} Datei(en) gewählt` : "Fotos hier tippen / ablegen";
+    });
+
+    document.getElementById("uploadBtn").addEventListener("click", async () => {
+      if (!unlocked) return;
+      if (!selectedFiles.length) {
+        setStatus(uploadStatus, "Bitte zuerst Fotos wählen", true);
+        return;
+      }
+      const note = document.getElementById("note").value.trim();
+      setStatus(uploadStatus, "Komprimiere und lade hoch…");
+      try {
+        let ok = 0;
+        for (const file of selectedFiles) {
+          const compressed = await compressImageFile(file);
+          await saveMenuUpload({ ...compressed, note, status: "neu" });
+          ok += 1;
+          setStatus(uploadStatus, `${ok}/${selectedFiles.length} hochgeladen…`);
+        }
+        selectedFiles = [];
+        fileInput.value = "";
+        dropZone.querySelector("strong").textContent = "Fotos hier tippen / ablegen";
+        document.getElementById("note").value = "";
+        setStatus(uploadStatus, `${ok} Foto(s) gespeichert. Danke!`);
+        await refreshList();
+      } catch (error) {
+        setStatus(uploadStatus, error.message || "Upload fehlgeschlagen", true);
+      }
+    });
+
+    // Default-PIN einmalig setzen, falls leer
+    getUploadPin().catch(() => {});
+
+    if (unlocked) {
+      showApp(true);
+      refreshList();
+    }
+  </script>
+</body>
+</html>
