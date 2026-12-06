@@ -275,6 +275,10 @@
       line-height: 1.35;
       margin: 0 0 10px;
     }
+    .mine-card .reorder {
+      margin-top: 10px;
+      width: 100%;
+    }
   </style>
   <script>
     (function () {
@@ -286,9 +290,9 @@
         .then(function (data) {
           var active = data && data.id ? String(data.id) : "";
           if (!active) return;
-          if (current !== active || params.get("v") !== "21") {
+          if (current !== active || params.get("v") !== "22") {
             location.replace(
-              location.pathname + "?r=" + encodeURIComponent(active) + "&v=21"
+              location.pathname + "?r=" + encodeURIComponent(active) + "&v=22"
             );
           }
         })
@@ -386,7 +390,7 @@
       const active = await getActiveRoundId();
       if (!active) throw new Error("Keine offene Bestellrunde");
       id = active;
-      const next = `${location.pathname}?r=${encodeURIComponent(id)}&v=21`;
+      const next = `${location.pathname}?r=${encodeURIComponent(id)}&v=22`;
       if (location.pathname + location.search !== next) {
         history.replaceState(null, "", next);
       }
@@ -413,11 +417,14 @@
       }
     }
 
-    function renderOrderCards(orders, emptyText) {
+    let renderedMineOrders = [];
+
+    function renderOrderCards(orders, emptyText, withReorder = true) {
+      renderedMineOrders = orders || [];
       if (!orders.length) {
         return `<div class="mine-empty">${emptyText}</div>`;
       }
-      return orders.map((order) => {
+      return orders.map((order, idx) => {
         const lines = (order.items || []).map((item) => {
           const qty = item.qty || 1;
           const price = euro((item.price || 0) * qty);
@@ -427,8 +434,87 @@
           return `<div class="mine-line"><div><strong>${qty}× ${item.name}</strong>${note}</div><div>${price}</div></div>`;
         }).join("");
         const when = formatWhen(order.createdAt);
-        return `<div class="mine-card">${when ? `<div class="when">${when}</div>` : ""}${lines}<div class="mine-sum"><span>Summe</span><span>${euro(order.subtotal != null ? order.subtotal : orderSubtotal(order))}</span></div></div>`;
+        const btn = withReorder
+          ? `<button type="button" class="btn btn-primary reorder" data-reorder="${idx}">Nochmal bestellen</button>`
+          : "";
+        return `<div class="mine-card">${when ? `<div class="when">${when}</div>` : ""}${lines}<div class="mine-sum"><span>Summe</span><span>${euro(order.subtotal != null ? order.subtotal : orderSubtotal(order))}</span></div>${btn}</div>`;
       }).join("");
+    }
+
+    function parseStoredNote(note) {
+      const raw = String(note || "");
+      const parts = raw.split(" · ").map((p) => p.trim()).filter(Boolean);
+      const out = {
+        beilagen: "",
+        extras: [],
+        meat: "Gemischt",
+        sauceTop: "",
+        sauceBottom: ""
+      };
+      for (const part of parts) {
+        const lower = part.toLowerCase();
+        if (lower.startsWith("beilagen:")) out.beilagen = part.slice(part.indexOf(":") + 1).trim();
+        else if (lower.startsWith("zusatz:")) {
+          out.extras = part.slice(part.indexOf(":") + 1).split(",").map((s) => s.trim()).filter(Boolean);
+        } else if (lower.startsWith("fleisch:")) out.meat = part.slice(part.indexOf(":") + 1).trim() || "Gemischt";
+        else if (lower.startsWith("sauce oben:")) out.sauceTop = part.slice(part.indexOf(":") + 1).trim();
+        else if (lower.startsWith("sauce unten:")) out.sauceBottom = part.slice(part.indexOf(":") + 1).trim();
+      }
+      // Alte Freitext-Bemerkungen ohne Prefix
+      if (!out.beilagen && raw && !/^(beilagen|zusatz|fleisch|sauce)\b/i.test(raw)) {
+        out.beilagen = raw;
+      }
+      return out;
+    }
+
+    function applyNoteToRow(row, note) {
+      const parsed = parseStoredNote(note);
+      row.querySelector(".beilagen").value = parsed.beilagen || "";
+      row.querySelectorAll(".extras .chip").forEach((chip) => {
+        chip.classList.toggle("on", parsed.extras.includes(chip.dataset.extra));
+      });
+      syncDonerBox(row);
+      if (row.querySelector(".doner-box").classList.contains("show")) {
+        row.querySelectorAll(".meat-chip").forEach((chip) => {
+          chip.classList.toggle("on", chip.dataset.meat === parsed.meat);
+        });
+        if (parsed.sauceTop) row.querySelector(".sauce-top").value = parsed.sauceTop;
+        if (parsed.sauceBottom) row.querySelector(".sauce-bottom").value = parsed.sauceBottom;
+      }
+    }
+
+    function reorderFromOrder(order) {
+      const items = order?.items || [];
+      if (!items.length) {
+        setStatus(status, "Keine Gerichte in dieser Bestellung", true);
+        return;
+      }
+      document.getElementById("done").hidden = true;
+      itemsBox.innerHTML = "";
+      for (const item of items) {
+        const row = itemRow({
+          name: item.name || "",
+          price: item.price,
+          qty: item.qty || 1,
+          beilagen: ""
+        });
+        itemsBox.appendChild(row);
+        applyNoteToRow(row, item.note || "");
+      }
+      updateSubtotal();
+      showToast("Bestellung übernommen");
+      setStatus(status, "Übernommen – bitte prüfen und senden.");
+      document.getElementById("send").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function bindReorderButtons(root) {
+      root.querySelectorAll("[data-reorder]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.reorder);
+          const order = renderedMineOrders[idx];
+          if (order) reorderFromOrder(order);
+        });
+      });
     }
 
     function filterMine(orders, name) {
@@ -455,6 +541,7 @@
             mine,
             `Keine Bestellung von „${name}“ in dieser Woche.`
           );
+          bindReorderButtons(mineList);
         } else {
           if (!closedRound) closedRound = await getLatestClosedRound();
           if (!closedRound) {
@@ -466,6 +553,7 @@
           mineList.innerHTML =
             `<div class="mine-empty" style="margin-bottom:8px">${label}</div>` +
             renderOrderCards(mine, `Keine Bestellung von „${name}“ in der letzten Runde.`);
+          bindReorderButtons(mineList);
         }
       } catch (error) {
         mineList.innerHTML = `<div class="mine-empty">${error.message || "Laden fehlgeschlagen"}</div>`;
@@ -479,10 +567,9 @@
         createdAt: new Date().toISOString(),
         subtotal: orderSubtotal({ items })
       };
-      document.getElementById("doneSummary").innerHTML = renderOrderCards(
-        [order],
-        "Keine Positionen."
-      );
+      const box = document.getElementById("doneSummary");
+      box.innerHTML = renderOrderCards([order], "Keine Positionen.", true);
+      bindReorderButtons(box);
     }
 
     const EXTRAS = [
@@ -752,7 +839,7 @@
 
     async function loadMenu() {
       try {
-        const res = await fetch("./js/menu-rathaus.json?v=21", { cache: "no-store" });
+        const res = await fetch("./js/menu-rathaus.json?v=22", { cache: "no-store" });
         if (!res.ok) throw new Error("Menü nicht ladbar");
         menuData = await res.json();
         document.getElementById("menuNote").textContent =
