@@ -22,24 +22,6 @@ async function dbFetch(path, options = {}) {
   return JSON.parse(text);
 }
 
-const DEFAULT_PIN = "4812";
-
-export async function getUploadPin() {
-  const pin = await dbFetch("/rounds/_menu_upload_pin.json");
-  const value = String(pin || "").trim();
-  return value || DEFAULT_PIN;
-}
-
-export async function setUploadPin(pin) {
-  const clean = String(pin || "").trim().slice(0, 12);
-  if (clean.length < 4) throw new Error("PIN mindestens 4 Zeichen");
-  await dbFetch("/rounds/_menu_upload_pin.json", {
-    method: "PUT",
-    body: JSON.stringify(clean)
-  });
-  return clean;
-}
-
 export async function listMenuUploads() {
   const data = await dbFetch("/rounds/_menu_uploads.json");
   if (!data || typeof data !== "object") return [];
