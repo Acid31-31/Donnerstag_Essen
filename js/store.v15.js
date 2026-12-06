@@ -107,6 +107,22 @@ export async function getRound(id) {
   return withTotals(round);
 }
 
+/** Neueste abgeschlossene Woche (für „Letzte Runde“ auf der Bestellseite). */
+export async function getLatestClosedRound() {
+  const data = await dbFetch(`/rounds/_closed.json`);
+  if (!data || typeof data !== "object") return null;
+  const list = Object.entries(data)
+    .filter(([, entry]) => entry)
+    .map(([key, entry]) => ({
+      ...entry,
+      id: entry.id || key,
+      orders: asOrderList(entry.orders)
+    }));
+  if (!list.length) return null;
+  list.sort((a, b) => String(b.closedAt || b.createdAt || "").localeCompare(String(a.closedAt || a.createdAt || "")));
+  return withTotals(list[0]);
+}
+
 export async function saveRoundCloud(round) {
   // Nur Metadaten patchen – orders/replies niemals überschreiben
   const clean = {
@@ -139,7 +155,7 @@ export async function addOrder(roundId, { slogan, items }) {
       name: String(item.name || "").trim().slice(0, 80),
       qty: Math.max(1, Math.min(99, Number(item.qty) || 1)),
       price: Math.max(0, Number(item.price) || 0),
-      note: String(item.note || "").trim().slice(0, 160)
+      note: String(item.note || "").trim().slice(0, 400)
     }))
     .filter((item) => item.name);
 
