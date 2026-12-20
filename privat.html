@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>Aussuchen · Privat bestellen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/alien-hud.css?v=v25" />
+  <style>
+    .hud-aurora, .hud-hex, .hud-crt, .hud-scan-h, .hud-scan-h2, .hud-scan-v, .knx-stream { display: none !important; }
+    #hud-canvas { z-index: 0 !important; }
+    .shell { z-index: 2 !important; position: relative; max-width: 560px; }
+    .brand h1 { font-size: clamp(0.75rem, 2.2vw, 0.95rem); }
+    .brand p { display: none; }
+    .live-pill { display: none; }
+    .panel { padding: 16px; }
+    .panel h2 { margin-bottom: 10px; font-size: 0.95rem; letter-spacing: 0.12em; }
+    label { font-size: 1.05rem; color: var(--text); margin-bottom: 8px; font-weight: 600; display: block; }
+    input, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(0,0,0,0.28);
+      color: var(--text);
+      padding: 12px 14px;
+      font: inherit;
+      box-sizing: border-box;
+    }
+    .status.error { color: #ff6b6b; font-weight: 600; }
+    .menu-note { margin: 0 0 12px; color: var(--muted); font-size: 0.85rem; line-height: 1.35; }
+    .menu-search { margin-bottom: 10px; }
+    .menu-cats { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; }
+    .menu-cat {
+      flex: 0 0 auto; border: 1px solid var(--line); background: rgba(57,215,232,0.08);
+      color: var(--text); border-radius: 999px; padding: 8px 12px; font-size: 0.78rem; cursor: pointer;
+    }
+    .menu-cat.active { background: rgba(57,215,232,0.22); border-color: var(--line-strong); color: var(--accent); }
+    .menu-list {
+      max-height: min(52vh, 420px); overflow: auto; border: 1px solid rgba(57,215,232,0.14);
+      border-radius: 14px; background: rgba(0,0,0,0.2);
+    }
+    .menu-item {
+      width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; text-align: left;
+      border: 0; border-bottom: 1px solid rgba(57,215,232,0.1); background: transparent; color: inherit;
+      padding: 12px; cursor: pointer; font: inherit;
+    }
+    .menu-item .desc { grid-column: 1 / -1; font-size: 0.78rem; color: var(--muted); }
+    .menu-item .price { color: var(--accent); font-size: 0.85rem; white-space: nowrap; }
+    .menu-empty { padding: 18px 12px; color: var(--muted); }
+    .row { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(57,215,232,0.12); }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .chip {
+      border: 1px solid var(--line); background: rgba(57,215,232,0.08); color: var(--text);
+      border-radius: 999px; padding: 8px 12px; font-size: 0.8rem; cursor: pointer; font: inherit;
+    }
+    .chip.on { background: rgba(57,215,232,0.24); border-color: var(--line-strong); color: var(--accent); }
+    .sauce-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .doner-box { display: none; margin-top: 8px; padding: 10px; border: 1px solid rgba(57,215,232,0.18); border-radius: 12px; }
+    .doner-box.show { display: block; }
+    .total-bar { display: flex; justify-content: space-between; margin-top: 10px; color: var(--accent); }
+    .toast-add {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20;
+      background: rgba(11,24,36,0.95); border: 1px solid var(--line-strong); color: var(--accent);
+      padding: 10px 14px; border-radius: 999px; opacity: 0; pointer-events: none;
+    }
+    .toast-add.show { opacity: 1; }
+    .mine-card { border: 1px solid rgba(57,215,232,0.16); border-radius: 12px; padding: 12px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="brand">
+      <div>
+        <div class="brand-mark">PB</div>
+        <div>
+          <h1 id="heading">PRIVAT BESTELLEN</h1>
+        </div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <p class="menu-note" id="intro">Such dir was aus und schick es an den Gastgeber. Das geht nicht in die Firmenrunde.</p>
+      <label for="slogan">Dein Name</label>
+      <input id="slogan" maxlength="60" placeholder="z. B. Lisa" autocomplete="name" />
+    </section>
+
+    <section class="panel" style="margin-top:14px">
+      <h2>Menükarte</h2>
+      <p class="menu-note" id="menuNote">Gericht antippen.</p>
+      <input class="menu-search" id="menuSearch" type="search" placeholder="Suchen… z. B. Pizza, Döner" />
+      <div class="menu-cats" id="menuCats"></div>
+      <div class="menu-list" id="menuList"><div class="menu-empty">Menü wird geladen…</div></div>
+    </section>
+
+    <section class="panel" style="margin-top:14px">
+      <h2>Deine Auswahl</h2>
+      <div id="items"></div>
+      <div class="total-bar"><span>Summe</span><span id="subtotal">0,00 €</span></div>
+      <div class="actions" style="margin-top:12px">
+        <button class="btn btn-primary" id="send" type="button">An Gastgeber schicken</button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+
+    <section class="panel" id="done" hidden style="margin-top:14px">
+      <h2>Angekommen</h2>
+      <p class="menu-note">Deine Auswahl ist beim Gastgeber. Du kannst noch etwas nachschicken.</p>
+      <div id="doneSummary"></div>
+      <button class="btn btn-ghost" id="again" type="button">Noch etwas aussuchen</button>
+    </section>
+  </main>
+  <div class="toast-add" id="toastAdd">Hinzugefügt</div>
+
+  <script type="module">
+    import { getPrivatRound, addPrivatOrder } from "./js/privat-store.js";
+    import { mountHudBackground } from "./js/hud-bg.v15.js";
+
+    mountHudBackground();
+
+    const NAME_KEY = "privat_bestellen_freund_name";
+    const status = document.getElementById("status");
+    const itemsBox = document.getElementById("items");
+    const menuCats = document.getElementById("menuCats");
+    const menuList = document.getElementById("menuList");
+    const menuSearch = document.getElementById("menuSearch");
+    const toastAdd = document.getElementById("toastAdd");
+    const sloganInput = document.getElementById("slogan");
+    const params = new URLSearchParams(location.search);
+    const roundId = params.get("r") || "";
+    let menuData = null;
+    let activeCat = "all";
+
+    function euro(value) {
+      return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(Number(value) || 0);
+    }
+    function money(value) {
+      return Math.round(Number(value) * 100) / 100;
+    }
+    function setStatus(text, isError = false) {
+      status.textContent = text || "";
+      status.classList.toggle("error", !!isError);
+    }
+
+    const EXTRAS = ["Jalapeños","Chilisauce","Extra Käse","Extra Fleisch","Peperoni","Doppel scharf","Ohne Zwiebeln","Ohne Salat","Extra Mais"];
+    const SAUCES = ["Knoblauchsauce","Kräutersauce","Scharfe Sauce","Cocktail-Sauce","Tzatziki","Joghurtsauce","Ohne Sauce"];
+    const MEATS = ["Gemischt","Hähnchen","Kalb"];
+
+    function isDonerDish(rowOrName) {
+      const n = (typeof rowOrName === "string"
+        ? rowOrName
+        : `${rowOrName.querySelector(".dish")?.value || ""} ${rowOrName.querySelector(".beilagen")?.value || ""}`
+      ).toLowerCase();
+      return /döner|doner|drehspieß|drehspiess|kebab|kebap|giro|dönerfleisch|haehnchendreh|hähnchendreh|hähnchendöner|adana/.test(n);
+    }
+    function sauceOptions(selected) {
+      return SAUCES.map((s) => `<option value="${s}"${s === selected ? " selected" : ""}>${s}</option>`).join("");
+    }
+    function buildExtras() {
+      return EXTRAS.map((extra) => `<button type="button" class="chip" data-extra="${extra}">${extra}</button>`).join("");
+    }
+    function buildMeats(selected = "Gemischt") {
+      return MEATS.map((meat) => `<button type="button" class="chip meat-chip${meat === selected ? " on" : ""}" data-meat="${meat}">${meat}</button>`).join("");
+    }
+    function composeNote(row) {
+      const parts = [];
+      const beilagen = row.querySelector(".beilagen").value.trim();
+      if (beilagen) parts.push(`Beilagen: ${beilagen}`);
+      const extras = [...row.querySelectorAll(".extras .chip.on")].map((el) => el.dataset.extra);
+      if (extras.length) parts.push(`Zusatz: ${extras.join(", ")}`);
+      if (isDonerDish(row) && row.querySelector(".doner-box").classList.contains("show")) {
+        const meat = row.querySelector(".meat-chip.on")?.dataset.meat || "Gemischt";
+        parts.push(`Fleisch: ${meat}`);
+        const top = row.querySelector(".sauce-top").value;
+        const bottom = row.querySelector(".sauce-bottom").value;
+        if (top) parts.push(`Sauce oben: ${top}`);
+        if (bottom) parts.push(`Sauce unten: ${bottom}`);
+        if (top && bottom && top !== "Ohne Sauce" && bottom !== "Ohne Sauce") {
+          parts.push("Döner voll mit Sauce (oben + unten)");
+        }
+      }
+      return parts.join(" · ");
+    }
+    function syncDonerBox(row) {
+      row.querySelector(".doner-box").classList.toggle("show", isDonerDish(row));
+    }
+    function itemRow() {
+      const wrap = document.createElement("div");
+      wrap.className = "row item-row";
+      wrap.innerHTML = `
+        <label>Gericht</label>
+        <input class="dish" maxlength="80" />
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:8px">
+          <input class="qty" type="number" min="1" max="99" value="1" />
+          <input class="price" type="number" min="0" step="0.1" />
+          <button class="btn btn-ghost remove" type="button">×</button>
+        </div>
+        <label style="margin-top:8px">Beilagen</label>
+        <input class="beilagen" maxlength="200" />
+        <label style="margin-top:8px">Zusatz</label>
+        <div class="chip-row extras">${buildExtras()}</div>
+        <div class="doner-box">
+          <p class="menu-note">Fleisch und Sauce oben / unten</p>
+          <div class="chip-row meats">${buildMeats()}</div>
+          <div class="sauce-grid" style="margin-top:10px">
+            <div><label>Sauce oben</label><select class="sauce-top">${sauceOptions("Knoblauchsauce")}</select></div>
+            <div><label>Sauce unten</label><select class="sauce-bottom">${sauceOptions("Kräutersauce")}</select></div>
+          </div>
+        </div>
+      `;
+      wrap.querySelector(".remove").addEventListener("click", () => {
+        wrap.remove();
+        updateSubtotal();
+      });
+      wrap.querySelector(".dish").addEventListener("input", () => syncDonerBox(wrap));
+      wrap.querySelector(".beilagen").addEventListener("input", () => syncDonerBox(wrap));
+      wrap.querySelectorAll(".extras .chip").forEach((chip) => {
+        chip.addEventListener("click", () => chip.classList.toggle("on"));
+      });
+      wrap.querySelectorAll(".meat-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          wrap.querySelectorAll(".meat-chip").forEach((el) => el.classList.remove("on"));
+          chip.classList.add("on");
+        });
+      });
+      wrap.querySelectorAll("input, select").forEach((input) => {
+        input.addEventListener("input", updateSubtotal);
+        input.addEventListener("change", updateSubtotal);
+      });
+      return wrap;
+    }
+    function readItems() {
+      return [...itemsBox.querySelectorAll(".item-row")].map((row) => ({
+        name: row.querySelector(".dish").value.trim(),
+        qty: Number(row.querySelector(".qty").value || 1),
+        price: money(row.querySelector(".price").value || 0),
+        note: composeNote(row)
+      })).filter((item) => item.name);
+    }
+    function updateSubtotal() {
+      const sum = readItems().reduce((acc, item) => acc + item.qty * item.price, 0);
+      document.getElementById("subtotal").textContent = euro(sum);
+    }
+    function showToast(text) {
+      toastAdd.textContent = text;
+      toastAdd.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastAdd.classList.remove("show"), 1400);
+    }
+    function addFromMenu(item) {
+      const label = item.nr ? `${item.nr}. ${item.name}` : item.name;
+      const row = itemRow();
+      itemsBox.appendChild(row);
+      row.querySelector(".dish").value = label;
+      row.querySelector(".price").value = String(item.price ?? "");
+      row.querySelector(".beilagen").value = item.desc || "";
+      syncDonerBox(row);
+      updateSubtotal();
+      showToast(`+ ${label}`);
+    }
+    function allItems() {
+      if (!menuData) return [];
+      return menuData.categories.flatMap((cat) =>
+        (cat.items || []).map((item) => ({ ...item, category: cat.title, catId: cat.id }))
+      );
+    }
+    function renderCats() {
+      menuCats.innerHTML = "";
+      const cats = [{ id: "all", title: "Alle" }, ...(menuData?.categories || [])];
+      for (const cat of cats) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-cat" + (activeCat === cat.id ? " active" : "");
+        btn.textContent = cat.title;
+        btn.addEventListener("click", () => {
+          activeCat = cat.id;
+          renderCats();
+          renderMenu();
+        });
+        menuCats.appendChild(btn);
+      }
+    }
+    function renderMenu() {
+      const q = menuSearch.value.trim().toLowerCase();
+      let items = allItems();
+      if (activeCat !== "all") items = items.filter((item) => item.catId === activeCat);
+      if (q) {
+        items = items.filter((item) => `${item.nr || ""} ${item.name} ${item.desc || ""} ${item.category}`.toLowerCase().includes(q));
+      }
+      if (!items.length) {
+        menuList.innerHTML = `<div class="menu-empty">Kein Treffer.</div>`;
+        return;
+      }
+      menuList.innerHTML = "";
+      for (const item of items) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "menu-item";
+        btn.innerHTML = `
+          <span class="title">${item.nr ? item.nr + ". " : ""}${item.name}</span>
+          <span class="price">${euro(item.price)}</span>
+          ${item.desc ? `<span class="desc">${item.desc}</span>` : ""}
+        `;
+        btn.addEventListener("click", () => addFromMenu(item));
+        menuList.appendChild(btn);
+      }
+    }
+    async function loadMenu() {
+      const res = await fetch("./js/menu-rathaus.json?v=26", { cache: "no-store" });
+      if (!res.ok) throw new Error("Menü nicht ladbar");
+      menuData = await res.json();
+      document.getElementById("menuNote").textContent =
+        `${menuData.restaurant} · Gericht antippen, dann an den Gastgeber schicken.`;
+      renderCats();
+      renderMenu();
+    }
+
+    menuSearch.addEventListener("input", renderMenu);
+    document.getElementById("again").addEventListener("click", () => {
+      document.getElementById("done").hidden = true;
+      itemsBox.innerHTML = "";
+      updateSubtotal();
+      setStatus("");
+    });
+    document.getElementById("send").addEventListener("click", async () => {
+      try {
+        const slogan = sloganInput.value.trim();
+        const items = readItems();
+        setStatus("Wird geschickt…");
+        localStorage.setItem(NAME_KEY, slogan);
+        await addPrivatOrder(roundId, { slogan, items });
+        const box = document.getElementById("doneSummary");
+        box.innerHTML = items.map((item) =>
+          `<div class="mine-card"><strong>${item.qty}× ${item.name}</strong>${item.note ? `<div>${item.note}</div>` : ""}</div>`
+        ).join("");
+        document.getElementById("done").hidden = false;
+        itemsBox.innerHTML = "";
+        updateSubtotal();
+        setStatus("Geschickt.");
+        document.getElementById("done").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (error) {
+        setStatus(error.message || "Senden fehlgeschlagen", true);
+      }
+    });
+
+    const savedName = localStorage.getItem(NAME_KEY) || "";
+    if (savedName) sloganInput.value = savedName;
+    updateSubtotal();
+    loadMenu().catch((error) => {
+      menuList.innerHTML = `<div class="menu-empty">${error.message || "Menü fehlt"}</div>`;
+    });
+    getPrivatRound(roundId)
+      .then((round) => {
+        document.getElementById("heading").textContent = (round.title || "PRIVAT BESTELLEN").toUpperCase();
+        const host = round.hostName ? ` von ${round.hostName}` : "";
+        document.getElementById("intro").textContent =
+          `Such dir was aus und schick es${host}. Das geht nicht in die Firmenrunde.`;
+      })
+      .catch((error) => setStatus(error.message, true));
+  </script>
+</body>
+</html>
