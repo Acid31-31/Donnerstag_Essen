@@ -43,6 +43,13 @@ export async function getPrivatRound(id) {
   if (!clean) throw new Error("Link unvollständig");
   const round = await dbFetch(`/rounds/_privat/${encodeURIComponent(clean)}.json`);
   if (!round) throw new Error("Diese Freundesrunde gibt es nicht mehr");
+  const title = String(round.title || "");
+  const address = String(round.address || "");
+  const kind = String(round.kind || "");
+  if (kind && kind !== "privat") throw new Error("Keine private Freundesrunde");
+  if (/Donnerstag/i.test(title) || /HERKO/i.test(address) || round.greeting || round.closing) {
+    throw new Error("Keine private Freundesrunde");
+  }
   if (round.open === false) throw new Error("Diese Runde ist schon geschlossen");
   round.orders = asOrderList(round.orders);
   return round;
